@@ -1,0 +1,21 @@
+# Rust
+/target/
+**/target/
+**/*.rs.bk
+Cargo.lock.tmp
+
+# Go
+/control-plane/bin/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
