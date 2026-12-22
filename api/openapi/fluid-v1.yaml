@@ -1,0 +1,197 @@
+openapi: 3.1.0
+info:
+  title: Fluid Compute Control Plane API
+  version: 0.2.0
+  description: >-
+    Experimental v0.2 API. Cluster registration and placement use an in-memory
+    prototype registry. Placement responses do not reserve capacity or dispatch work.
+servers:
+  - url: http://127.0.0.1:8080
+paths:
+  /healthz:
+    get:
+      operationId: health
+      responses:
+        '200':
+          description: Service is alive
+  /readyz:
+    get:
+      operationId: readiness
+      responses:
+        '200':
+          description: Service is ready
+  /v1/version:
+    get:
+      operationId: getVersion
+      responses:
+        '200':
+          description: Service version
+  /v1/clusters:
+    get:
+      operationId: listClusters
+      responses:
+        '200':
+          description: Registered clusters and computed heartbeat eligibility
+  /v1/clusters/register:
+    post:
+      operationId: registerCluster
+      security:
+        - ClusterAgentBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClusterRegistration'
+      responses:
+        '201':
+          description: Cluster registered
+        '401':
+          description: Missing or invalid cluster-agent token
+        '409':
+          description: Cluster ID already exists
+        '422':
+          description: Invalid registration or capacity
+  /v1/clusters/{clusterID}/heartbeat:
+    post:
+      operationId: updateClusterHeartbeat
+      security:
+        - ClusterAgentBearer: []
+      parameters:
+        - name: clusterID
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClusterHeartbeat'
+      responses:
+        '200':
+          description: Heartbeat accepted
+        '401':
+          description: Missing or invalid cluster-agent token
+        '404':
+          description: Cluster is not registered
+        '422':
+          description: Invalid heartbeat or capacity
+  /v1/schedule:
+    post:
+      operationId: selectCluster
+      security:
+        - ClusterAgentBearer: []
+      description: >-
+        Returns a non-reserving placement recommendation. Concurrent calls may
+        select the same reported capacity; this is not an admission guarantee.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleRequest'
+      responses:
+        '200':
+          description: Placement recommendation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleResponse'
+        '401':
+          description: Missing or invalid cluster-agent token
+        '503':
+          description: No healthy eligible cluster has sufficient capacity
+        '422':
+          description: Invalid resource requirements
+  /v1/deployments:
+    get:
+      operationId: listDeployments
+      responses:
+        '200':
+          description: In-memory deployment metadata list
+    post:
+      operationId: createDeployment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDeploymentRequest'
+      responses:
+        '201':
+          description: Deployment metadata created
+        '400':
+          description: Invalid JSON or unknown fields
+        '422':
+          description: Required fields missing
+components:
+  securitySchemes:
+    ClusterAgentBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque secret (minimum 32 characters in v0.2)
+  schemas:
+    Capacity:
+      type: object
+      additionalProperties: false
+      required: [cpu_capacity_milli, cpu_available_milli, memory_capacity_bytes, memory_available_bytes, max_concurrent, in_flight]
+      properties:
+        cpu_capacity_milli: { type: integer, minimum: 1 }
+        cpu_available_milli: { type: integer, minimum: 0 }
+        memory_capacity_bytes: { type: integer, minimum: 1 }
+        memory_available_bytes: { type: integer, minimum: 0 }
+        max_concurrent: { type: integer, minimum: 1 }
+        in_flight: { type: integer, minimum: 0 }
+    ClusterRegistration:
+      type: object
+      additionalProperties: false
+      required: [id, name, region, endpoint, capabilities, capacity]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 63 }
+        name: { type: string, minLength: 1 }
+        region: { type: string, minLength: 1 }
+        endpoint: { type: string, format: uri }
+        capabilities:
+          type: array
+          minItems: 1
+          items: { type: string, minLength: 1 }
+        capacity:
+          $ref: '#/components/schemas/Capacity'
+    ClusterHeartbeat:
+      type: object
+      additionalProperties: false
+      required: [state, capacity]
+      properties:
+        state: { type: string, enum: [ready, draining] }
+        capacity:
+          $ref: '#/components/schemas/Capacity'
+    ScheduleRequest:
+      type: object
+      additionalProperties: false
+      required: [cpu_request_milli, memory_request_bytes]
+      properties:
+        region: { type: string }
+        cpu_request_milli: { type: integer, minimum: 0 }
+        memory_request_bytes: { type: integer, minimum: 1 }
+        required_capabilities:
+          type: array
+          items: { type: string }
+    ScheduleResponse:
+      type: object
+      required: [cluster_id, endpoint, region, score, reservation_created]
+      properties:
+        cluster_id: { type: string }
+        endpoint: { type: string, format: uri }
+        region: { type: string }
+        score: { type: number }
+        reservation_created: { type: boolean, const: false }
+    CreateDeploymentRequest:
+      type: object
+      additionalProperties: false
+      required: [project, function, revision, target]
+      properties:
+        project: { type: string, minLength: 1 }
+        function: { type: string, minLength: 1 }
+        revision: { type: string, minLength: 1 }
+        target: { type: string, minLength: 1 }

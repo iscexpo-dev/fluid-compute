@@ -1,0 +1,11 @@
+[package]
+name = "fluid-example-http-function"
+version = "0.2.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+fluid-runtime = { path = "../../rust/crates/fluid-runtime" }
+
+[lib]
+crate-type = ["rlib"]
