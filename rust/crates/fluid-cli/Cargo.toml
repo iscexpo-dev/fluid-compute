@@ -1,0 +1,15 @@
+[package]
+name = "fluid-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fluid"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+fluid-compiler = { path = "../fluid-compiler" }
+fluid-targets = { path = "../fluid-targets" }
